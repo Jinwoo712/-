@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>쉬운 차트 만들기</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    <style>
+        /* --- 기본 레이아웃 --- */
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f9; margin: 0; padding: 0; }
+        .main-container {
+            max-width: 1200px;
+            margin: 30px auto;
+            padding: 20px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        /* --- 탭 및 메뉴 영역 --- */
+        .controls-and-data { flex: 1 1 35%; min-width: 350px; margin-right: 20px; }
+        .chart-area { flex: 1 1 60%; min-width: 450px; }
+
+        /* --- 탭 스타일 --- */
+        .tab-menu { display: flex; border-bottom: 2px solid #ddd; margin-bottom: 15px; }
+        .tab-button {
+            padding: 10px 15px;
+            cursor: pointer;
+            border: none;
+            background-color: #eee;
+            border-radius: 5px 5px 0 0;
+            margin-right: 5px;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        .tab-button.active {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-bottom: 2px solid white;
+            color: #007bff;
+        }
+        .tab-content { padding: 10px; border: 1px solid #ddd; border-radius: 0 0 5px 5px; }
+        
+        /* --- 공통 입력 스타일 --- */
+        .input-group, .color-settings, .axis-settings, .legend-settings, .download-buttons, .style-settings, .marker-settings, .chart-size-settings, .data-management-buttons { margin-bottom: 15px; padding: 10px; border: 1px dashed #eee; border-radius: 5px; }
+        label { display: block; margin-top: 8px; font-size: 0.9em; color: #555; }
+        input[type="number"], input[type="text"], select, textarea {
+            width: 100%;
+            padding: 8px;
+            margin-top: 3px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            padding: 8px 12px;
+            margin-top: 5px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            color: white;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        .primary-button { background-color: #007bff; }
+        .secondary-button { background-color: #6c757d; margin-left: 5px; }
+        .apply-button { background-color: #ff6384; font-size: 1.1em; padding: 12px; margin-top: 20px;}
+        .data-apply-button { background-color: #00b894; font-size: 1.1em; padding: 12px; margin-top: 20px;}
+        .download-button { background-color: #28a745; margin-right: 5px; width: auto; }
+        
+        /* --- 데이터 테이블 스타일 --- */
+        #dataTable { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        #dataTable th, #dataTable td { border: 1px solid #eee; padding: 4px; text-align: center; }
+        #dataTable th { background-color: #f8f8f8; }
+        #dataTable td input {
+            width: 95%;
+            border: 1px solid #ddd;
+            text-align: center;
+            padding: 3px;
+            margin: 0;
+            height: 25px;
+            box-sizing: border-box;
+            background: white;
+        }
+        /* 색상 입력 필드 조정 */
+        .color-input { width: 40px !important; height: 30px !important; vertical-align: middle; padding: 0 !important; }
+
+        /* --- 현재 그래프 표시 영역 --- */
+        #currentGraphIndicator {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: #fafafa;
+        }
+        #currentGraphColor {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 10px;
+            border: 1px solid #000;
+        }
+        #currentGraphName {
+            font-weight: bold;
+            color: #333;
+        }
+        
+        /* --- 차트 영역 --- */
+        .chart-area { position: relative; }
+        #chartContainer { padding: 15px; border: 1px solid #ddd; border-radius: 5px; margin-bottom: 15px; resize: both; overflow: auto; min-width: 400px; min-height: 300px; }
+        .toggle-buttons button { margin-right: 5px; margin-bottom: 5px; }
+        
+        /* --- 데이터 관리 히스토리 --- */
+        .history-list { max-height: 200px; overflow-y: auto; border: 1px solid #ddd; padding: 5px; border-radius: 4px; }
+        .history-item { display: flex; justify-content: space-between; padding: 5px; border-bottom: 1px dotted #eee; }
+        .history-item button { width: auto; padding: 5px; font-size: 0.8em; margin: 0; background-color: #f0ad4e; }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+
+        <div class="controls-and-data">
+            <h1>데이터 및 설정</h1>
+
+            <div class="tab-menu">
+                <button class="tab-button active" onclick="openTab(event, 'DataEntry')">데이터 입력</button>
+                <button class="tab-button" onclick="openTab(event, 'Settings')">차트 설정</button>
+                <button class="tab-button" onclick="openTab(event, 'Management')">데이터 관리</button>
+            </div>
+
+            <div id="DataEntry" class="tab-content">
+                
+                <h3>📊 그래프 선택 및 데이터 추가</h3>
+                
+                <label for="datasetIndex">현재 편집 그래프 선택:</label>
+                <select id="datasetIndex" onchange="switchDataset()"></select>
+
+                <div id="currentGraphIndicator">
+                    <div id="currentGraphColor"></div>
+                    <div id="currentGraphName"></div>
+                </div>
+                
+                <p>
+                    <strong>현재 그래프 데이터 포인트 수:</strong> <span id="dataPointCount" style="color: #007bff; font-weight: bold;">0</span> 개
+                </p>
+
+                <div class="input-group">
+                    <label for="dataEntryMode">데이터 입력 방식 선택:</label>
+                    <select id="dataEntryMode" onchange="toggleDataEntryMode()">
+                        <option value="table">테이블 (표) 입력</option>
+                        <option value="single">단일 행 직접 입력</option>
+                        <option value="paste">대량 붙여넣기 (Paste / 배열 입력)</option>
+                    </select>
+                </div>
+
+                <div id="singleEntryMode" style="display:none; margin-bottom: 10px;">
+                    <label for="singleYValue">Y 값 (숫자):</label>
+                    <input type="text" id="singleYValue" placeholder="Y 값 (예: 10.5)" onchange="validateNumericInput(this)">
+                    <label for="singleXValue">X 값 (숫자):</label>
+                    <input type="text" id="singleXValue" placeholder="X 값 (예: 0.5)" onchange="validateNumericInput(this)">
+                    <button class="primary-button" onclick="addSingleDataPoint()">데이터 추가</button>
+                </div>
+                
+                <div id="pasteEntryMode" style="display:none; margin-bottom: 10px;">
+                    <label for="pasteArea">데이터 붙여넣기 (아래 3가지 형식 지원):</label>
+                    <p style="font-size: 0.9em; margin: 5px 0; color: #555;">
+                        1. 탭/쉼표 구분: <code>1.0, 0.1</code><br>
+                        2. **배열 형식**: <code>[0, 0], [1, 10], [2, 23]</code> (Google Chart style)
+                    </p>
+                    <textarea id="pasteArea" rows="5" placeholder="데이터를 여기에 붙여넣으세요"></textarea>
+                    <button class="primary-button" onclick="pasteDataToTable()">붙여넣고 데이터 테이블 업데이트</button>
+                </div>
+
+                
+                <div id="tableEntryMode">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
+                        <input type="number" id="newRows" value="1" min="1" style="width: 40%;">
+                        <button class="primary-button" onclick="addRowToTable()">행 추가</button>
+                    </div>
+
+                    <hr>
+                    
+                    <h3>📝 데이터 테이블 (Y, X, 레이블 수정)</h3>
+                    <table id="dataTable">
+                        <thead>
+                            <tr>
+                                <th id="table-y-title">Y 값</th>
+                                <th id="table-x-title">X 값</th>
+                                <th>레이블 수치</th>
+                                <th>삭제</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTableBody">
+                            </tbody>
+                    </table>
+                </div>
+
+                <button class="data-apply-button" onclick="applyDataChanges()">💾 데이터 변경 내용 적용 (차트 반영)</button>
+
+            </div>
+
+            <div id="Settings" class="tab-content" style="display:none;">
+                
+                <div class="style-settings">
+                    <h3>📈 그래프 형식 선택</h3>
+                    <label for="chartType">차트 형식:</label>
+                    <select id="chartType">
+                        <option value="line" selected>꺽은선 그래프</option>
+                        <option value="line-smooth">매끄러운 선 그래프</option>
+                        <option value="bar">막대 그래프</option>
+                        <option value="doughnut">도넛 그래프</option>
+                        <option value="pie">파이 그래프</option>
+                    </select>
+
+                    <label for="xAxisData">X축으로 사용할 데이터:</label>
+                    <select id="xAxisData">
+                        <option value="x">X_DATA</option>
+                        <option value="y">Y_DATA</option>
+                    </select>
+                    
+                    <label for="yAxisData">Y축으로 사용할 데이터:</label>
+                    <select id="yAxisData">
+                        <option value="y" selected>Y_DATA</option>
+                        <option value="x">X_DATA</option>
+                    </select>
+                </div>
+
+                <div class="marker-settings">
+                    <h3>⚫ 마커 및 폰트 설정</h3>
+                    <label for="markerShape">마커 모양:</label>
+                    <select id="markerShape">
+                        <option value="circle" selected>동그라미</option>
+                        <option value="rect">네모</option>
+                        <option value="star">별</option>
+                        <option value="triangle">삼각형</option>
+                        <option value="cross">십자가</option>
+                        <option value="dash">선</option>
+                        <option value="rectRot">마름모</option>
+                        <option value="crossRot">X자</option>
+                        <option value="line">수직선</option>
+                        <option value="rectRounded">둥근 네모</option>
+                    </select>
+                    <label for="markerSize">마커 크기 (px):</label>
+                    <input type="number" id="markerSize" value="5" min="1" max="20">
+                    
+                    <hr style="margin: 10px 0;">
+                    
+                    <label for="dataFontFamily">데이터 레이블 폰트:</label>
+                    <select id="dataFontFamily">
+                        <option value="'Segoe UI', sans-serif" selected>Segoe UI (기본)</option>
+                        <option value="Arial, sans-serif">Arial</option>
+                        <option value="'Times New Roman', serif">Times New Roman</option>
+                        <option value="Courier New, monospace">Courier New</option>
+                        <option value="Malgun Gothic, sans-serif">맑은 고딕 (한글)</option>
+                        <option value="Nanum Gothic, sans-serif">나눔 고딕 (한글)</option>
+                    </select>
+                    <label for="dataFontSize">데이터 레이블 폰트 크기 (px):</label>
+                    <input type="number" id="dataFontSize" value="12" min="8" max="24">
+                    <label for="dataFontWeight">데이터 레이블 폰트 굵기:</label>
+                    <select id="dataFontWeight">
+                        <option value="normal" selected>보통 (Normal)</option>
+                        <option value="bold">굵게 (Bold)</option>
+                    </select>
+                    <label for="dataLabelPositionAnchor">레이블 위치 (Anchor):</label>
+                    <select id="dataLabelPositionAnchor">
+                        <option value="center">중앙 (Middle)</option>
+                        <option value="start">시작 (Left/Bottom)</option>
+                        <option value="end" selected>끝 (Right/Top)</option>
+                    </select>
+                    <label for="dataLabelPositionAlign">레이블 위치 (Align):</label>
+                    <select id="dataLabelPositionAlign">
+                        <option value="center" selected>중앙 정렬</option>
+                        <option value="start">시작 정렬 (왼쪽/아래)</option>
+                        <option value="end">끝 정렬 (오른쪽/위)</option>
+                        <option value="right">오른쪽</option>
+                        <option value="left">왼쪽</option>
+                        <option value="top">위</option>
+                        <option value="bottom">아래</option>
+                    </select>
+                </div>
+
+                <div class="color-settings">
+                    <h3>🎨 색상 및 레이블</h3>
+                    <label for="labelName">레이블 이름:</label>
+                    <input type="text" id="labelName" value="">
+                    <label for="borderColor">테두리 색상:</label>
+                    <input type="color" id="borderColor" class="color-input" value="#ff6384" style="width: 100%;">
+                </div>
+
+                <div class="legend-settings">
+                    <h3>📌 범례 (레이블) 설정</h3>
+                    <label for="legendPosition">위치:</label>
+                    <select id="legendPosition">
+                        <option value="top">상단</option>
+                        <option value="bottom" selected>하단</option>
+                        <option value="chartArea">차트 내부 (기본)</option>
+                    </select>
+                    <label for="legendFontSize">폰트 크기 (px):</label>
+                    <input type="number" id="legendFontSize" value="12" min="8" max="30">
+                    <label for="legendFontFamily">폰트 종류 (CSS):</label>
+                    <input type="text" id="legendFontFamily" value="'Segoe UI', sans-serif">
+                </div>
+
+                <div class="axis-settings">
+                    <h3>📏 축 범위 및 제목</h3>
+                    <label for="yTitle">Y축 제목:</label>
+                    <input type="text" id="yTitle" value="">
+                    <label for="xTitle">X축 제목:</label>
+                    <input type="text" id="xTitle" value="">
+                    
+                    <br>
+                    <label for="xMin">X 최소/최대:</label>
+                    <div style="display: flex; justify-content: space-between;">
+                        <input type="text" id="xMin" value="0" step="any" style="width: 48%;">
+                        <input type="text" id="xMax" value="1" step="any" style="width: 48%;">
+                    </div>
+                    
+                    <label for="yMin">Y 최소/최대:</label>
+                    <div style="display: flex; justify-content: space-between;">
+                        <input type="text" id="yMin" value="0" step="any" style="width: 48%;">
+                        <input type="text" id="yMax" value="10" step="any" style="width: 48%;">
+                    </div>
+                    <p style="font-size: 0.8em; color: gray;">*최대/최소 값은 과학적 표기법(예: $1e16$, $1e-10$)을 지원합니다.</p>
+                </div>
+
+                <div class="chart-size-settings">
+                    <h3>🖼️ 차트 배경 및 크기</h3>
+                    <label for="chartBackgroundColor">배경 색상:</label>
+                    <select id="chartBackgroundColor">
+                        <option value="white" selected>흰색 (White)</option>
+                        <option value="lightgray">밝은 회색 (Light Gray)</option>
+                        <option value="black">검은색 (Black)</option>
+                        <option value="transparent">투명 (Transparent)</option>
+                    </select>
+                    <label for="chartWidth">너비 (px, % 등):</label>
+                    <input type="text" id="chartWidth" value="100%">
+                    <label for="chartHeight">높이 (px, % 등):</label>
+                    <input type="text" id="chartHeight" value="400px">
+                    <button class="primary-button" onclick="updateChartSize()">크기 설정 적용</button>
+                </div>
+
+                <button class="apply-button" onclick="applyAllSettings()">✨ 적용 (전체 수정)</button>
+
+            </div>
+
+            <div id="Management" class="tab-content" style="display:none;">
+                <button class="primary-button" onclick="addNewDataset()" style="width: 100%; margin-bottom: 15px;">새 그래프 추가</button>
+                
+                <div class="data-management-buttons">
+                    <h3>현재 그래프 관리</h3>
+                    <button class="secondary-button" onclick="confirmAndDeleteDataset()" style="background-color: #dc3545; width: 100%;">선택 그래프 삭제</button>
+                </div>
+
+                <div class="data-management-buttons">
+                    <h3>데이터 내역 (삭제 복구)</h3>
+                    <p>실수로 삭제된 그래프를 복구합니다.</p>
+                    <div id="deletedHistory" class="history-list">
+                        <p style="text-align: center; color: #777;">삭제된 그래프가 없습니다.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-area">
+            <h1>📈 차트 결과</h1>
+            <div id="chartContainer">
+                <canvas id="myLineChart"></canvas>
+            </div>
+            
+            <div class="toggle-buttons" id="toggleButtonsContainer">
+                <h3>그래프 보이기/숨기기</h3>
+            </div>
+
+            <div class="download-buttons" style="margin-top: 20px;">
+                <h3>💾 그래프 다운로드</h3>
+                <button class="download-button" onclick="downloadChart('png')">PNG 다운로드</button>
+                <button class="download-button" onclick="downloadChart('pdf')">PDF 다운로드</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { jsPDF } = window.jspdf;
+        let myChart;
+        let datasetCounter = 1;
+        
+        Chart.register(ChartDataLabels);
+
+        const defaultColors = [
+            'rgb(255, 99, 132)', 'rgb(54, 162, 235)', 'rgb(75, 192, 192)', 
+            'rgb(255, 159, 64)', 'rgb(153, 102, 255)', 'rgb(201, 203, 207)'
+        ];
+
+        // --- 핵심 데이터 구조 ---
+        let chartData = [
+            { y: 1, x: 0.1, datasetIndex: 0, labelValue: '0.1' }, 
+            { y: 3, x: 0.4, datasetIndex: 0, labelValue: '0.4' }, 
+            { y: 7, x: 0.8, datasetIndex: 0, labelValue: '0.8' }
+        ];
+
+        // --- 데이터셋 메타 정보 ---
+        let datasetsMeta = [
+            {
+                label: '측정 데이터 1',
+                borderColor: defaultColors[0],
+                backgroundColor: defaultColors[0],
+                hidden: false,
+                markerShape: 'circle',
+                markerSize: 5,
+                dataFontFamily: "'Segoe UI', sans-serif",
+                dataFontSize: 12,
+                dataFontWeight: 'normal',
+                dataLabelPositionAnchor: 'end',
+                dataLabelPositionAlign: 'center'
+            }
+        ];
+
+        let deletedDatasetsHistory = []; // 삭제된 그래프 저장 배열
+        let currentDatasetIndex = 0; 
+
+        // --- 입력 유효성 검사 함수 (데이터 입력 필드에만 사용) ---
+        function validateNumericInput(inputElement) {
+            const value = inputElement.value;
+            
+            if (value === '') {
+                inputElement.style.borderColor = '#ccc';
+                return true;
+            }
+            
+            // 일반 숫자 또는 과학적 표기법 검사
+            if (!isNaN(parseFloat(value)) && isFinite(parseFloat(value))) {
+                inputElement.style.borderColor = '#ccc';
+                return true;
+            } else {
+                inputElement.style.borderColor = 'red'; // 유효하지 않으면 빨간색 테두리 표시
+                return false;
+            }
+        }
+        
+        // --- 탭 컨트롤 함수 ---
+        function openTab(evt, tabName) {
+            let i, tabcontent, tablinks;
+            tabcontent = document.getElementsByClassName("tab-content");
+            for (i = 0; i < tabcontent.length; i++) {
+                tabcontent[i].style.display = "none";
+            }
+            tablinks = document.getElementsByClassName("tab-button");
+            for (i = 0; i < tablinks.length; i++) {
+                tablinks[i].className = tablinks[i].className.replace(" active", "");
+            }
+            document.getElementById(tabName).style.display = "block";
+            evt.currentTarget.className += " active";
+        }
+        
+        // --- 데이터 정렬 및 필터링 ---
+        function getSortedDataForDataset(index) {
+            const data = chartData.filter(d => d.datasetIndex === index);
+            return data.sort((a, b) => a.y - b.y); 
+        }
+
+        // --- 차트 생성 및 업데이트 핵심 함수 ---
+
+        function initChart() {
+            if (myChart) {
+                myChart.destroy(); 
+            }
+            loadUISettingsToMeta();
+            updateChart();
+            updateToggleButtons(); 
+            switchDataset();
+            updateTableHeaders();
+            updateDataPointCount();
+            toggleDataEntryMode();
+            updateHistoryList();
+            updateChartSize(false);
+        }
+
+        function updateChart() {
+            if (myChart) {
+                myChart.destroy(); 
+            }
+            const ctx = document.getElementById('myLineChart').getContext('2d');
+            
+            const chartType = document.getElementById('chartType').value;
+            const xAxisKey = document.getElementById('xAxisData').value;
+            const yAxisKey = document.getElementById('yAxisData').value;
+            
+            const isPieOrDoughnut = (chartType === 'pie' || chartType === 'doughnut');
+            
+            // 데이터셋 준비
+            const chartJsDatasets = datasetsMeta.map((meta, index) => {
+                const dataPoints = getSortedDataForDataset(index);
+                
+                const base = {
+                    ...meta,
+                    data: dataPoints,
+                    fill: false,
+                    pointStyle: meta.markerShape,
+                    pointRadius: meta.markerSize,
+                };
+
+                if (isPieOrDoughnut) {
+                    const pieData = chartData.map(d => d.y);
+                    const pieLabels = chartData.map(d => datasetsMeta[d.datasetIndex].label);
+                    const pieDataLabels = chartData.map(d => d.labelValue);
+
+                    return {
+                        label: '데이터 비율',
+                        data: pieData, 
+                        backgroundColor: chartData.map(d => datasetsMeta[d.datasetIndex].borderColor),
+                        hoverOffset: 10,
+                        labels: pieLabels,
+                        datalabels: {
+                             formatter: (value, context) => pieDataLabels[context.dataIndex]
+                        }
+                    };
+                } else {
+                    base.tension = (chartType === 'line-smooth') ? 0.6 : 0; // 매끄러운 곡선 적용
+                    base.type = (chartType === 'line-smooth' || chartType === 'line') ? 'line' : chartType;
+                    base.pointRadius = (chartType === 'bar') ? 0 : meta.markerSize;
+                    base.pointHoverRadius = (chartType === 'bar') ? 0 : meta.markerSize + 3;
+
+                    base.datalabels = {
+                        formatter: (value, context) => dataPoints[context.dataIndex].labelValue,
+                        anchor: meta.dataLabelPositionAnchor,
+                        align: meta.dataLabelPositionAlign
+                    }
+                    return base;
+                }
+            }).slice(0, isPieOrDoughnut ? 1 : undefined);
+
+            // 옵션 설정
+            const legendPosition = document.getElementById('legendPosition').value;
+            const legendFontSize = parseInt(document.getElementById('legendFontSize').value) || 12; 
+            const legendFontFamily = document.getElementById('legendFontFamily').value;
+            
+            // 배경/그리드/글자 색상 설정
+            const bgColor = document.getElementById('chartBackgroundColor').value;
+            const isDark = (bgColor === 'black' || bgColor === 'transparent' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            const textColor = isDark ? 'white' : 'black';
+            const gridColor = isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.15)';
+
+
+            let legendOptions = {
+                display: true, 
+                position: legendPosition, 
+                labels: { 
+                    padding: 20,
+                    font: { size: legendFontSize, family: legendFontFamily }
+                } 
+            };
+            if (legendPosition === 'chartArea') {
+                legendOptions.align = 'end';
+            }
+
+            // --- 입력 값 방어적 읽기 ---
+            const xMinElement = document.getElementById('xMin');
+            const xMaxElement = document.getElementById('xMax');
+            const yMinElement = document.getElementById('yMin');
+            const yMaxElement = document.getElementById('yMax');
+            
+            // 유효성 검사를 통과한 값만 파싱, 실패하면 undefined
+            const xMinVal = (xMinElement && xMinElement.value && isFinite(parseFloat(xMinElement.value))) ? parseFloat(xMinElement.value) : undefined;
+            const xMaxVal = (xMaxElement && xMaxElement.value && isFinite(parseFloat(xMaxElement.value))) ? parseFloat(xMaxElement.value) : undefined;
+            const yMinVal = (yMinElement && yMinElement.value && isFinite(parseFloat(yMinElement.value))) ? parseFloat(yMinElement.value) : undefined;
+            const yMaxVal = (yMaxElement && yMaxElement.value && isFinite(parseFloat(yMaxElement.value))) ? parseFloat(yMaxElement.value) : undefined;
+
+
+            // 축 옵션 (유효성 검사 없이 입력된 값 그대로 사용)
+            let scalesOptions = {};
+            if (!isPieOrDoughnut) {
+                scalesOptions = {
+                    x: {
+                        type: 'linear', position: 'bottom',
+                        ticks: { 
+                            color: textColor,
+                            // X축의 '0' 라벨 숨기기 (원점 중복 표기 방지) - 수정된 부분
+                            callback: function(value, index, values) {
+                                // value가 0인 경우에만 라벨을 숨김
+                                return (value === 0) ? '' : value;
+                            }
+                        },
+                        grid: { color: gridColor },
+                        title: { 
+                            display: !!document.getElementById('xTitle').value, 
+                            text: document.getElementById('xTitle').value, 
+                            align: 'end', // X축 제목을 오른쪽 끝에 표시
+                            color: textColor
+                        },
+                        min: xMinVal,
+                        max: xMaxVal
+                    },
+                    y: {
+                        type: 'linear',
+                        ticks: { color: textColor },
+                        grid: { color: gridColor },
+                        title: { 
+                            display: !!document.getElementById('yTitle').value, 
+                            text: document.getElementById('yTitle').value, 
+                            align: 'end', // Y축 제목을 아래쪽 끝에 표시 (수평 정렬 의도)
+                            color: textColor
+                        },
+                        min: yMinVal,
+                        max: yMaxVal
+                    }
+                };
+            }
+            
+            myChart = new Chart(ctx, {
+                type: isPieOrDoughnut ? chartType : chartJsDatasets[0].type,
+                data: {
+                    labels: isPieOrDoughnut ? chartJsDatasets[0].labels : undefined,
+                    datasets: chartJsDatasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false, 
+                    backgroundColor: bgColor, // 캔버스 배경색 적용
+                    plugins: {
+                        legend: {
+                           ...legendOptions,
+                           labels: {
+                               ...legendOptions.labels,
+                               color: textColor // 범례 글자색 조정
+                           }
+                        },
+                        datalabels: {
+                            color: textColor, // 데이터 레이블 글자색 조정
+                            font: {
+                                size: parseInt(document.getElementById('dataFontSize').value) || 12, 
+                                family: document.getElementById('dataFontFamily').value,
+                                weight: document.getElementById('dataFontWeight').value
+                            }
+                        }
+                    },
+                    scales: scalesOptions,
+                    parsing: { 
+                        xAxisKey: xAxisKey, 
+                        yAxisKey: yAxisKey
+                    }
+                }
+            });
+        }
+        
+        // --- 차트 크기 조정 ---
+        function updateChartSize(showAlert = true) {
+            const container = document.getElementById('chartContainer');
+            container.style.width = document.getElementById('chartWidth').value;
+            container.style.height = document.getElementById('chartHeight').value;
+            if (showAlert) alert("차트 창 크기가 조정되었습니다.");
+        }
+
+        // --- UI <-> Meta 데이터 동기화 (일괄 적용 시 사용) ---
+        
+        function loadUISettingsToMeta() {
+            const meta = datasetsMeta[currentDatasetIndex];
+            
+            // 마커/폰트 설정 (유효성 검사 없이 입력된 값 그대로 사용)
+            meta.markerShape = document.getElementById('markerShape').value;
+            meta.markerSize = parseInt(document.getElementById('markerSize').value) || 5; 
+            meta.dataFontFamily = document.getElementById('dataFontFamily').value;
+            meta.dataFontSize = parseInt(document.getElementById('dataFontSize').value) || 12;
+            meta.dataFontWeight = document.getElementById('dataFontWeight').value;
+            meta.dataLabelPositionAnchor = document.getElementById('dataLabelPositionAnchor').value;
+            meta.dataLabelPositionAlign = document.getElementById('dataLabelPositionAlign').value;
+
+
+            // 색상/레이블
+            meta.borderColor = document.getElementById('borderColor').value;
+            meta.backgroundColor = document.getElementById('borderColor').value;
+            meta.label = document.getElementById('labelName').value;
+        }
+
+        function loadMetaToUISettings() {
+            const meta = datasetsMeta[currentDatasetIndex];
+            document.getElementById('markerShape').value = meta.markerShape;
+            document.getElementById('markerSize').value = meta.markerSize;
+            document.getElementById('dataFontFamily').value = meta.dataFontFamily;
+            document.getElementById('dataFontSize').value = meta.dataFontSize;
+            document.getElementById('dataFontWeight').value = meta.dataFontWeight;
+            document.getElementById('dataLabelPositionAnchor').value = meta.dataLabelPositionAnchor;
+            document.getElementById('dataLabelPositionAlign').value = meta.dataLabelPositionAlign;
+
+            
+            document.getElementById('borderColor').value = meta.borderColor;
+            document.getElementById('labelName').value = meta.label;
+        }
+
+        // --- 전체 설정 적용 버튼 ---
+        function applyAllSettings() {
+            // 1. 설정 탭의 모든 입력 필드에 대한 유효성 검사 생략 (사용자 요청 반영)
+
+            // 2. 현재 선택된 그래프의 UI 설정을 Meta 데이터에 저장
+            loadUISettingsToMeta();
+
+            // 3. 차트, 테이블, 표시기 일괄 업데이트
+            updateChartAndTable();
+            alert("✨ 모든 설정이 성공적으로 적용되었습니다.");
+        }
+
+        // --- 데이터 변경 적용 버튼 ---
+        function applyDataChanges() {
+            // 테이블 필드의 유효성 검사 (Y/X 값만 숫자 검사)
+            const dataInputs = document.querySelectorAll('#dataTableBody input');
+            for(let input of dataInputs) {
+                // 레이블 수치 입력 (세 번째 셀)을 제외하고 숫자 검사
+                if(input.parentElement.cellIndex !== 2 && !validateNumericInput(input)) {
+                    alert("데이터 테이블의 Y/X 값 중 유효하지 않은 숫자 값이 있습니다. 빨간색 경계를 확인해주세요.");
+                    return;
+                }
+            }
+            
+            // 유효성 검사 후 데이터 구조 재정렬 및 차트 업데이트
+            updateChartAndTable();
+            alert("💾 데이터 변경 내용이 차트에 반영되었습니다.");
+        }
+        
+        // --- 데이터셋 관리 ---
+
+        function switchDataset() {
+            currentDatasetIndex = parseInt(document.getElementById('datasetIndex').value);
+            updateTableFromData();
+            loadMetaToUISettings();
+            updateDataPointCount();
+            updateCurrentGraphIndicator();
+        }
+
+        // --- 데이터 입력 ---
+
+        function toggleDataEntryMode() {
+            const mode = document.getElementById('dataEntryMode').value;
+            document.getElementById('tableEntryMode').style.display = (mode === 'table') ? 'block' : 'none';
+            document.getElementById('singleEntryMode').style.display = (mode === 'single') ? 'block' : 'none';
+            document.getElementById('pasteEntryMode').style.display = (mode === 'paste') ? 'block' : 'none';
+        }
+
+        function addSingleDataPoint() {
+            const yInput = document.getElementById('singleYValue');
+            const xInput = document.getElementById('singleXValue');
+            
+            if (!validateNumericInput(yInput) || !validateNumericInput(xInput)) {
+                alert("Y 값과 X 값 모두 유효한 숫자여야 합니다.");
+                return;
+            }
+
+            const y = parseFloat(yInput.value);
+            const x = parseFloat(xInput.value);
+
+            chartData.push({ 
+                y: y, 
+                x: x, 
+                datasetIndex: currentDatasetIndex,
+                labelValue: x.toString()
+            });
+            
+            yInput.value = '';
+            xInput.value = '';
+
+            updateTableFromData();
+            updateDataPointCount();
+        }
+
+        function parseArrayData(text) {
+            const arrayRegex = /\[\s*([\d.eE+-]+)\s*,\s*([\d.eE+-]+)\s*\]/g;
+            let match;
+            const results = [];
+            while ((match = arrayRegex.exec(text)) !== null) {
+                results.push({ x: match[1], y: match[2] }); 
+            }
+            return results;
+        }
+
+        function pasteDataToTable() {
+            const pasteText = document.getElementById('pasteArea').value.trim();
+            if (!pasteText) return;
+            
+            let dataRows;
+            
+            if (pasteText.startsWith('[') && pasteText.endsWith(']')) {
+                 dataRows = parseArrayData(pasteText);
+            } else {
+                dataRows = pasteText.split('\n').map(row => {
+                    const values = row.trim().split(/[\t,]/).map(v => v.trim());
+                    if (values.length >= 2) return { x: values[0], y: values[1] };
+                    return null;
+                }).filter(Boolean);
+            }
+
+            let successCount = 0;
+            let errorCount = 0;
+
+            dataRows.forEach(row => {
+                const y = parseFloat(row.y);
+                const x = parseFloat(row.x);
+                
+                if (!isNaN(y) && isFinite(y) && !isNaN(x) && isFinite(x)) {
+                    chartData.push({
+                        y: y,
+                        x: x,
+                        datasetIndex: currentDatasetIndex,
+                        labelValue: row.x 
+                    });
+                    successCount++;
+                } else {
+                    errorCount++;
+                }
+            });
+
+            document.getElementById('pasteArea').value = '';
+            
+            if (successCount > 0) {
+                updateTableFromData();
+                updateDataPointCount();
+                alert(`${successCount}개의 데이터 포인트가 테이블에 추가되었습니다. '데이터 변경 내용 적용' 버튼을 눌러 차트에 반영하세요. (${errorCount}개 오류)`);
+            } else if (errorCount > 0) {
+                 alert(`붙여넣은 데이터에 유효하지 않은 숫자 형식이 많습니다. (${errorCount}개 오류)`);
+            }
+        }
+
+        function updateTableFromData() {
+            const tbody = document.getElementById('dataTableBody');
+            tbody.innerHTML = '';
+            
+            const filteredData = chartData.filter(d => d.datasetIndex === currentDatasetIndex);
+
+            filteredData.forEach((dataPoint) => {
+                const tr = document.createElement('tr');
+                const dataIndex = chartData.findIndex(d => d === dataPoint); 
+
+                // Y 값 입력 필드 (편집 가능)
+                let yCell = document.createElement('td');
+                let yInput = document.createElement('input');
+                yInput.type = 'text';
+                yInput.value = dataPoint.y; 
+                yInput.onchange = (e) => updateDataValueFromTable(dataIndex, 'y', e.target);
+                yCell.appendChild(yInput);
+                
+                // X 값 입력 필드 (편집 가능)
+                let xCell = document.createElement('td');
+                let xInput = document.createElement('input');
+                xInput.type = 'text';
+                xInput.value = dataPoint.x; 
+                xInput.onchange = (e) => updateDataValueFromTable(dataIndex, 'x', e.target);
+                xCell.appendChild(xInput);
+
+                // 데이터 레이블 수치 직접 입력 필드
+                let labelCell = document.createElement('td');
+                let labelInput = document.createElement('input');
+                labelInput.type = 'text';
+                labelInput.value = dataPoint.labelValue;
+                labelInput.style.width = '100%';
+                labelInput.onchange = (e) => updateDataLabel(dataIndex, e.target.value);
+                
+                // 삭제 버튼
+                let deleteCell = document.createElement('td');
+                let deleteButton = document.createElement('button');
+                deleteButton.textContent = '❌';
+                deleteButton.onclick = () => deleteDataRow(dataIndex);
+                deleteButton.style.backgroundColor = 'transparent';
+                deleteButton.style.color = '#dc3545';
+                deleteButton.style.border = 'none';
+                deleteButton.style.padding = '0';
+                deleteButton.style.margin = '0';
+                deleteCell.appendChild(deleteButton);
+
+
+                tr.appendChild(yCell);
+                tr.appendChild(xCell);
+                tr.appendChild(labelCell); 
+                tr.appendChild(deleteCell); 
+                
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- 테이블에서 Y/X 값 업데이트 (오류 검사 포함) ---
+        function updateDataValueFromTable(dataIndex, axis, inputElement) {
+            if (!validateNumericInput(inputElement)) {
+                return;
+            }
+            
+            const val = parseFloat(inputElement.value);
+            chartData[dataIndex][axis] = val;
+            
+            if (axis === 'x') {
+                 chartData[dataIndex].labelValue = inputElement.value;
+            }
+        }
+        
+        // --- 데이터 레이블 수치 업데이트 함수 ---
+        function updateDataLabel(dataIndex, newLabelValue) {
+            chartData[dataIndex].labelValue = newLabelValue;
+        }
+
+        // --- 행 삭제 함수 ---
+        function deleteDataRow(dataIndex) {
+            if (confirm("정말로 이 데이터 행을 삭제하시겠습니까?")) {
+                chartData.splice(dataIndex, 1);
+                
+                // 테이블과 카운트만 즉시 업데이트
+                updateTableFromData();
+                updateDataPointCount();
+                
+                alert("행이 삭제되었습니다. '데이터 변경 내용 적용' 버튼을 눌러 차트에 반영하세요.");
+            }
+        }
+
+        function addRowToTable() {
+            const count = parseInt(document.getElementById('newRows').value) || 1;
+            
+            for (let i = 0; i < count; i++) {
+                chartData.push({ 
+                    y: 0, 
+                    x: 0, 
+                    datasetIndex: currentDatasetIndex,
+                    labelValue: '0'
+                });
+            }
+            updateTableFromData();
+            updateDataPointCount();
+        }
+
+        function updateChartAndTable() {
+            chartData.sort((a, b) => a.y - b.y);
+
+            updateChart();
+            
+            updateTableFromData();
+            updateDataPointCount();
+            updateToggleButtons();
+        }
+
+        function updateDataPointCount() {
+            const count = chartData.filter(d => d.datasetIndex === currentDatasetIndex).length;
+            document.getElementById('dataPointCount').textContent = count;
+        }
+
+        function addNewDataset() {
+            datasetCounter++;
+            const newIndex = datasetsMeta.length;
+            const newColor = defaultColors[newIndex % defaultColors.length];
+            
+            datasetsMeta.push({
+                label: `새 그래프 ${datasetCounter}`,
+                borderColor: newColor,
+                backgroundColor: newColor,
+                hidden: false,
+                markerShape: 'circle',
+                markerSize: 5,
+                dataFontFamily: datasetsMeta.length > 0 ? datasetsMeta[0].dataFontFamily : "'Segoe UI', sans-serif",
+                dataFontSize: datasetsMeta.length > 0 ? datasetsMeta[0].dataFontSize : 12,
+                dataFontWeight: datasetsMeta.length > 0 ? datasetsMeta[0].dataFontWeight : 'normal',
+                dataLabelPositionAnchor: datasetsMeta.length > 0 ? datasetsMeta[0].dataLabelPositionAnchor : 'end',
+                dataLabelPositionAlign: datasetsMeta.length > 0 ? datasetsMeta[0].dataLabelPositionAlign : 'center'
+            });
+
+            updateChart();
+            updateToggleButtons(); 
+            document.getElementById('datasetIndex').value = newIndex;
+            switchDataset();
+            alert(`"${datasetsMeta[newIndex].label}" 그래프가 추가되었습니다.`);
+        }
+
+        // --- 삭제 및 복구 관리 ---
+        
+        function confirmAndDeleteDataset() {
+            if (datasetsMeta.length === 0) {
+                alert("삭제할 그래프가 없습니다.");
+                return;
+            }
+            const currentMeta = datasetsMeta[currentDatasetIndex];
+            if (confirm(`"${currentMeta.label}" 그래프와 모든 데이터를 정말로 삭제하시겠습니까?`)) {
+                
+                // 1. 히스토리에 백업
+                const deletedData = chartData.filter(d => d.datasetIndex === currentDatasetIndex).map(d => ({...d})); // 깊은 복사
+                deletedDatasetsHistory.push({
+                    meta: {...currentMeta}, // 깊은 복사
+                    data: deletedData,
+                    originalIndex: currentDatasetIndex,
+                    timestamp: new Date().toLocaleTimeString()
+                });
+                
+                // 2. chartData에서 삭제 및 datasetsMeta에서 삭제
+                chartData = chartData.filter(d => d.datasetIndex !== currentDatasetIndex);
+                datasetsMeta.splice(currentDatasetIndex, 1);
+                
+                // 3. 나머지 데이터셋 인덱스 업데이트
+                chartData.forEach(d => {
+                    if (d.datasetIndex > currentDatasetIndex) {
+                        d.datasetIndex--;
+                    }
+                });
+
+                // 4. 현재 인덱스 재설정 및 업데이트
+                currentDatasetIndex = Math.min(currentDatasetIndex, datasetsMeta.length - 1);
+                if (datasetsMeta.length > 0) {
+                    switchDataset();
+                } else {
+                    currentDatasetIndex = 0;
+                    initChart();
+                }
+                
+                updateHistoryList();
+                alert(`"${currentMeta.label}" 그래프가 삭제되었습니다. 데이터 관리 탭에서 복구할 수 있습니다.`);
+            }
+        }
+
+        function recoverDataset(historyIndex) {
+            const historyItem = deletedDatasetsHistory[historyIndex];
+            
+            // 1. 새로운 인덱스로 Meta 데이터 복구
+            const newIndex = datasetsMeta.length;
+            datasetsMeta.push(historyItem.meta);
+            
+            // 2. 데이터 인덱스 변경 후 chartData에 추가
+            historyItem.data.forEach(d => {
+                d.datasetIndex = newIndex;
+                chartData.push(d);
+            });
+
+            // 3. 히스토리에서 제거
+            deletedDatasetsHistory.splice(historyIndex, 1);
+            
+            // 4. 업데이트
+            currentDatasetIndex = newIndex;
+            updateChartAndTable();
+            updateHistoryList();
+            alert(`"${historyItem.meta.label}" 그래프가 복구되었습니다.`);
+        }
+
+        function updateHistoryList() {
+            const historyDiv = document.getElementById('deletedHistory');
+            historyDiv.innerHTML = '';
+
+            if (deletedDatasetsHistory.length === 0) {
+                historyDiv.innerHTML = '<p style="text-align: center; color: #777;">삭제된 그래프가 없습니다.</p>';
+                return;
+            }
+
+            deletedDatasetsHistory.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = 'history-item';
+                div.innerHTML = `
+                    <span>[${item.timestamp}] ${item.meta.label}</span>
+                    <button onclick="recoverDataset(${index})">복구</button>
+                `;
+                historyDiv.appendChild(div);
+            });
+        }
+
+
+        // --- UI <-> Meta 동기화 및 표시기 ---
+
+        function updateCurrentGraphIndicator() {
+            const indicatorColor = document.getElementById('currentGraphColor');
+            const indicatorName = document.getElementById('currentGraphName');
+            
+            if (datasetsMeta.length > 0) {
+                const meta = datasetsMeta[currentDatasetIndex];
+                indicatorColor.style.backgroundColor = meta.borderColor;
+                indicatorName.textContent = meta.label;
+            } else {
+                indicatorColor.style.backgroundColor = '#ccc';
+                indicatorName.textContent = '선택된 그래프 없음';
+            }
+        }
+        
+        function updateToggleButtons() {
+            const container = document.getElementById('toggleButtonsContainer');
+            const select = document.getElementById('datasetIndex');
+            
+            container.innerHTML = '<h3>그래프 보이기/숨기기</h3>';
+            select.innerHTML = '';
+            
+            datasetsMeta.forEach((meta, index) => {
+                const button = document.createElement('button');
+                button.textContent = (meta.hidden ? '보이기: ' : '숨기기: ') + meta.label;
+                button.style.backgroundColor = meta.hidden ? '#dc3545' : meta.borderColor;
+                button.onclick = () => {
+                    const chartMeta = myChart.getDatasetMeta(index);
+                    chartMeta.hidden = !chartMeta.hidden; 
+                    datasetsMeta[index].hidden = chartMeta.hidden; 
+                    myChart.update();
+                    updateToggleButtons(); 
+                };
+                container.appendChild(button);
+
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = meta.label;
+                select.appendChild(option);
+            });
+            select.value = currentDatasetIndex;
+        }
+
+        function updateTableHeaders() {
+            document.getElementById('table-y-title').textContent = 'Y 값' + (document.getElementById('yTitle').value ? ' (' + document.getElementById('yTitle').value + ')' : '');
+            document.getElementById('table-x-title').textContent = 'X 값' + (document.getElementById('xTitle').value ? ' (' + document.getElementById('xTitle').value + ')' : '');
+        }
+
+        // --- 다운로드 함수 (배경색 포함 안정화) ---
+        async function downloadChart(format) {
+            const canvas = document.getElementById('myLineChart');
+            const fileName = 'Chart_' + new Date().toISOString().slice(0, 10);
+            const bgColor = document.getElementById('chartBackgroundColor').value;
+            
+            try {
+                // 임시 캔버스 생성 및 배경색 채우기 (투명 배경 오류 방지)
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = canvas.width;
+                tempCanvas.height = canvas.height;
+                const tempCtx = tempCanvas.getContext('2d');
+                
+                if (bgColor !== 'transparent') {
+                    tempCtx.fillStyle = bgColor;
+                    tempCtx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+                tempCtx.drawImage(canvas, 0, 0); // 기존 차트 내용 복사
+
+                // 캔버스 이미지 데이터 획득
+                const imgData = tempCanvas.toDataURL('image/png');
+
+                if (format === 'png') {
+                    const link = document.createElement('a');
+                    link.href = imgData;
+                    link.download = fileName + '.png';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    alert("PNG 다운로드가 완료되었습니다.");
+                } else if (format === 'pdf') {
+                    const pdf = new jsPDF('p', 'mm', 'a4');
+                    const pdfWidth = 210; 
+                    
+                    const imgProps = pdf.getImageProperties(imgData);
+                    const imgWidth = pdfWidth - 20; 
+                    const imgHeight = (imgProps.height * imgWidth) / imgProps.width;
+                    
+                    pdf.addImage(imgData, 'PNG', 10, 10, imgWidth, imgHeight);
+                    pdf.save(fileName + '.pdf');
+                    alert("PDF 다운로드가 완료되었습니다.");
+                }
+            } catch (error) {
+                console.error("Download failed:", error);
+                alert("다운로드 중 오류가 발생했습니다. 브라우저 설정(팝업 허용 등)을 확인해 주세요.");
+            }
+        }
+
+        // --- 초기 실행 ---
+        window.onload = initChart;
+    </script>
+</body>
+</html>
